@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: `PosteriorOdds` is safe for concurrent use. Options of a call were
+  kept in the classifier, so parallel calls with different prior odds got
+  each other's odds.
+
 ## [v0.5.2] - 2024-12-02 Mon
 
 - Add CITATION.cff file.

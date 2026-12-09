@@ -23,16 +23,6 @@ type bayes struct {
 
 	// featureTotal is the number of all entities for a perticular feature.
 	featureTotal map[ft.Feature]int
-
-	// tmpClassCases is used to provide a new prior odds.
-	tmpClassCases map[ft.Class]int
-
-	// tmpCasesTotal is used to provide a new prior odds.
-	tmpCasesTotal int
-
-	// ignorePriorOdds indicates that likelihood will be calculated without
-	// taking in account prior odds.
-	ignorePriorOdds bool
 }
 
 // New creates a new instance of Bayes object. This object needs to get data

@@ -3,6 +3,7 @@ package bayes_test
 import (
 	"fmt"
 	"log"
+	"sync"
 	"testing"
 
 	"github.com/gnames/bayes"
@@ -309,6 +310,49 @@ func TestPredict3Classes(t *testing.T) {
 // there are 2 jars with cookies. Jar1 has 10 chocolate and 30 vanilla cookies,
 // jar2 has 15 of each. If a cookie is randomly taken from a random jar, what
 // is a probability it came from the jar1?
+// TestConcurrentPosteriorOdds checks that calls with different options in
+// parallel do not change each other's results.
+func TestConcurrentPosteriorOdds(t *testing.T) {
+	nb := bayes.New()
+	nb.Train(cookieJarsFeatures())
+	fs := []ft.Feature{{Name: ft.Name("CookieF"), Value: ft.Value("plain")}}
+	opts := [][]bayes.Option{
+		nil,
+		{bayes.OptPriorOdds(map[ft.Class]int{"Jar1": 1, "Jar2": 6})},
+		{bayes.OptIgnorePriorOdds(true)},
+	}
+	want := make([]float64, len(opts))
+	for i, o := range opts {
+		p, err := nb.PosteriorOdds(fs, o...)
+		assert.Nil(t, err)
+		want[i] = p.MaxOdds
+	}
+	assert.Equal(t, 3, len(map[float64]bool{want[0]: true, want[1]: true,
+		want[2]: true}), "options give different odds")
+
+	var wg sync.WaitGroup
+	errs := make(chan string, 1000)
+	for g := 0; g < 12; g++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for range 200 {
+				p, err := nb.PosteriorOdds(fs, opts[i]...)
+				if err != nil || p.MaxOdds != want[i] {
+					errs <- fmt.Sprintf("options %d: got %v, want %v", i,
+						p.MaxOdds, want[i])
+					return
+				}
+			}
+		}(g % len(opts))
+	}
+	wg.Wait()
+	close(errs)
+	for e := range errs {
+		t.Error(e)
+	}
+}
+
 func cookieJarsFeatures() []ft.ClassFeatures {
 	n1 := ft.Name("CookieF")
 	n2 := ft.Name("ShapeF")

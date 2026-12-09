@@ -8,7 +8,22 @@ import (
 	pst "github.com/gnames/bayes/ent/posterior"
 )
 
-type Option func(nb *bayes)
+// Option changes the calculation of one PosteriorOdds call.
+type Option func(*calcOpts)
+
+// calcOpts keeps the options of one PosteriorOdds call. They are not stored
+// in the classifier, so one classifier can be used by many goroutines.
+type calcOpts struct {
+	// classCases provide new prior odds, if not nil.
+	classCases map[ft.Class]int
+
+	// casesTotal is the sum of classCases.
+	casesTotal int
+
+	// ignorePriorOdds indicates that likelihood will be calculated without
+	// taking in account prior odds.
+	ignorePriorOdds bool
+}
 
 // OptPriorOdds allows dynamical change of prior odds used in calculations.
 // Sometimes prior odds during classification event are very different from
@@ -16,10 +31,11 @@ type Option func(nb *bayes)
 // larger it means the calculated posterior odds will be 100 times smaller than
 // what they would suppose to be.
 func OptPriorOdds(lc map[ft.Class]int) Option {
-	return func(nb *bayes) {
-		nb.tmpClassCases = lc
+	return func(o *calcOpts) {
+		o.classCases = lc
+		o.casesTotal = 0
 		for _, v := range lc {
-			nb.tmpCasesTotal += v
+			o.casesTotal += v
 		}
 	}
 }
@@ -27,39 +43,36 @@ func OptPriorOdds(lc map[ft.Class]int) Option {
 // OptIgnorePriorOdds might be needed if it is a muV
 // PriorOdds already are accounted for.
 func OptIgnorePriorOdds(b bool) Option {
-	return func(nb *bayes) {
-		nb.ignorePriorOdds = b
+	return func(o *calcOpts) {
+		o.ignorePriorOdds = b
 	}
 }
 
 // PosteriorOdds is a general function that runs NaiveBayes classifier against
 // trained set. It can take a different PriorOdds value to influence
-// calculation of the Posterior Odds.
+// calculation of the Posterior Odds. It does not change the classifier and
+// is safe for concurrent use.
 func (nb *bayes) PosteriorOdds(
 	fs []ft.Feature,
 	opts ...Option,
 ) (pst.Odds, error) {
-	nb.tmpClassCases = nil
-	nb.tmpCasesTotal = 0
-	nb.ignorePriorOdds = false
+	var o calcOpts
+	for _, opt := range opts {
+		opt(&o)
+	}
 
 	lc := nb.classCases
 	ct := nb.casesTotal
-
-	for _, opt := range opts {
-		opt(nb)
-	}
-
-	if nb.tmpClassCases != nil {
-		lc = nb.tmpClassCases
-		ct = nb.tmpCasesTotal
+	if o.classCases != nil {
+		lc = o.classCases
+		ct = o.casesTotal
 	}
 
 	l := len(lc)
 	if l < 2 {
 		return pst.Odds{}, errors.New("classes are empty")
 	}
-	return nb.multiPosterior(fs, lc, ct)
+	return nb.multiPosterior(fs, lc, ct, o.ignorePriorOdds)
 }
 
 func (nb *bayes) noSuchFeature(f ft.Feature) bool {
@@ -73,6 +86,7 @@ func (nb *bayes) multiPosterior(
 	features []ft.Feature,
 	classCases map[ft.Class]int,
 	casesTotal int,
+	ignorePriorOdds bool,
 ) (pst.Odds, error) {
 	var maxClass ft.Class
 	var maxOdds float64
@@ -86,11 +100,11 @@ func (nb *bayes) multiPosterior(
 			return res, fmt.Errorf("cannot calculate odds: %s", err.Error())
 		}
 		oddsPost[class] = 1
-		if !nb.ignorePriorOdds {
+		if !ignorePriorOdds {
 			oddsPost[class] = odds
 		}
 		likelihoods[class] = make(map[ft.Feature]float64)
-		if !nb.ignorePriorOdds {
+		if !ignorePriorOdds {
 			po := ft.Feature{Name: "priorOdds", Value: "true"}
 			likelihoods[class][po] = odds
 		}
