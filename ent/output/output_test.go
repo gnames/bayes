@@ -33,9 +33,14 @@ func TestUnmarshal(t *testing.T) {
   {"feature":"two","odds":0}
 ]`
 
-	res := output.OddsDetails{}
+	var res output.OddsDetails
 
 	err := json.Unmarshal([]byte(jsn), &res)
 	assert.Nil(err)
-	assert.Equal(0.0, res["two"])
+	assert.Equal(output.OddsDetails{
+		"one":   44.0,
+		"two":   0,
+		"three": 51.00332,
+		"four":  12.112,
+	}, res)
 }

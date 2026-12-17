@@ -55,6 +55,104 @@ func TestDumpLoad(t *testing.T) {
 	assert.Equal(t, 30, o.FeatureCases["CookieF"]["plain"]["Jar1"])
 }
 
+// TestTrainTwice checks that training continues from the previous counts
+// instead of counting them again: training twice must give the same result
+// as training once on all the data.
+func TestTrainTwice(t *testing.T) {
+	assert := assert.New(t)
+	lfs := cookieJarsFeatures()
+	all := append(cookieJarsFeatures(), lfs...)
+	once := bayes.New()
+	once.Train(all)
+	twice := bayes.New()
+	twice.Train(lfs)
+	twice.Train(lfs)
+
+	o := twice.Inspect()
+	assert.Equal(140, o.CasesTotal)
+	assert.Equal(80, o.ClassCases["Jar1"])
+	assert.Equal(60, o.FeatureCases["CookieF"]["plain"]["Jar1"])
+
+	assertSameOdds(t, once, twice, lfs)
+
+	// training with nothing changes nothing.
+	twice.Train(nil)
+	assert.Equal(140, twice.Inspect().CasesTotal)
+	assertSameOdds(t, once, twice, lfs)
+}
+
+// TestLoadReplaces checks that Load replaces data the object had before
+// instead of mixing it with the loaded data.
+func TestLoadReplaces(t *testing.T) {
+	assert := assert.New(t)
+	lfs3 := threeCookieJarsFeatures()
+	src := bayes.New()
+	src.Train(lfs3)
+	dump, err := src.Dump()
+	assert.Nil(err)
+
+	trained := bayes.New()
+	trained.Train(cookieJarsFeatures())
+	assert.Nil(trained.Load(dump))
+	assert.Equal(src.Inspect(), trained.Inspect())
+	assertSameOdds(t, src, trained, lfs3)
+
+	// loading the same dump again changes nothing.
+	assert.Nil(trained.Load(dump))
+	assert.Equal(src.Inspect(), trained.Inspect())
+	assertSameOdds(t, src, trained, lfs3)
+}
+
+// TestResultClassCasesCopy checks that changing ClassCases of a result
+// does not change the classifier or the caller's prior odds.
+func TestResultClassCasesCopy(t *testing.T) {
+	assert := assert.New(t)
+	nb := bayes.New()
+	nb.Train(cookieJarsFeatures())
+	fs := []ft.Feature{{Name: "CookieF", Value: "plain"}}
+
+	p, err := nb.PosteriorOdds(fs)
+	assert.Nil(err)
+	p.ClassCases["Jar1"] = 1000
+	delete(p.ClassCases, "Jar2")
+	assert.Equal(40, nb.Inspect().ClassCases["Jar1"])
+	assert.Equal(30, nb.Inspect().ClassCases["Jar2"])
+	p2, err := nb.PosteriorOdds(fs)
+	assert.Nil(err)
+	assert.Equal(40, p2.ClassCases["Jar1"])
+
+	lc := map[ft.Class]int{"Jar1": 10, "Jar2": 10}
+	p, err = nb.PosteriorOdds(fs, bayes.OptPriorOdds(lc))
+	assert.Nil(err)
+	p.ClassCases["Jar1"] = 1000
+	assert.Equal(10, lc["Jar1"])
+}
+
+// assertSameOdds checks that two classifiers give the same prior odds,
+// likelihoods and posterior odds for every class and feature in lfs.
+func assertSameOdds(t *testing.T, a, b bayes.Bayes, lfs []ft.ClassFeatures) {
+	t.Helper()
+	for _, lf := range lfs {
+		pa, err := a.PriorOdds(lf.Class)
+		assert.Nil(t, err)
+		pb, err := b.PriorOdds(lf.Class)
+		assert.Nil(t, err)
+		assert.InDelta(t, pa, pb, 1e-9)
+		for _, f := range lf.Features {
+			la, err := a.Likelihood(f, lf.Class)
+			assert.Nil(t, err)
+			lb, err := b.Likelihood(f, lf.Class)
+			assert.Nil(t, err)
+			assert.InDelta(t, la, lb, 1e-9)
+		}
+		oa, err := a.PosteriorOdds(lf.Features)
+		assert.Nil(t, err)
+		ob, err := b.PosteriorOdds(lf.Features)
+		assert.Nil(t, err)
+		assert.InDelta(t, oa.MaxOdds, ob.MaxOdds, 1e-9)
+	}
+}
+
 func TestPriorOdds(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	nb := bayes.New()

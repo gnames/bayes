@@ -1,3 +1,6 @@
+// Package bayesdump provides a public representation of data collected by
+// the Bayes classifier during training. It is used for serialization and
+// inspection of the classifier.
 package bayesdump
 
 // BayesDump is a printing/serializing friendly presentation of data from

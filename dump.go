@@ -13,8 +13,8 @@ func (nb *bayes) Dump() ([]byte, error) {
 	return json.MarshalIndent(nb, "", "  ")
 }
 
-// Load deserializes a JSON text into Bayes object. The function needs
-// to know how to convert a string that represents a class to an object.
+// Load deserializes a JSON text into Bayes object. Any data the object
+// had before, from training or from another Load, is replaced.
 func (nb *bayes) Load(dump []byte) error {
 	r := bytes.NewReader(dump)
 	return json.NewDecoder(r).Decode(nb)
@@ -26,6 +26,8 @@ func (nb *bayes) MarshalJSON() ([]byte, error) {
 	return json.Marshal(&res)
 }
 
+// Inspect converts private data of the Bayes object into a BayesDump
+// object, that is easy to print or serialize.
 func (nb *bayes) Inspect() bayesdump.BayesDump {
 	ls := make([]string, len(nb.classes))
 	for i, v := range nb.classes {

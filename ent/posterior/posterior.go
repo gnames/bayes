@@ -1,3 +1,4 @@
+// Package posterior contains the results of the posterior odds calculation.
 package posterior
 
 import ft "github.com/gnames/bayes/ent/feature"
@@ -18,7 +19,11 @@ type Odds struct {
 	// MaxOdds is the odds of the MaxClass
 	MaxOdds float64
 
+	// ClassCases are the number of cases per class that were used to
+	// calculate prior odds.
 	ClassCases
+
+	// Likelihoods are the likelihoods of every feature for every class.
 	Likelihoods
 }
 

@@ -9,6 +9,8 @@ import (
 // Trainer interface provides methods for training Bayes object to
 // data from the training set.
 type Trainer interface {
+	// Train collects data from the training set, where every element
+	// contains a class and features of one training case.
 	Train([]ft.ClassFeatures)
 }
 
@@ -18,8 +20,8 @@ type Serializer interface {
 	// Inspect returns back simplified and publicly accessed information that
 	// is normally private for Bayes object.
 	Inspect() bayesdump.BayesDump
-	// Load takes a slice of bytes that corresponds to output.Output and
-	// creates a Bayes instance from it.
+	// Load takes a slice of bytes created by Dump and replaces the data of
+	// the Bayes instance with it.
 	Load([]byte) error
 	// Dump takes an internal data of a Bayes instance, converts it to
 	// object.Object and serializes it to slice of bytes.

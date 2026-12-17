@@ -7,6 +7,9 @@ import (
 	ft "github.com/gnames/bayes/ent/feature"
 )
 
+// bayes is the default implementation of the Bayes interface. It keeps
+// the counts collected during training and uses them to calculate prior
+// odds, likelihoods and posterior odds.
 type bayes struct {
 	// classes are a classifier categories. There must be at least 2 classes.
 	classes []ft.Class
@@ -41,6 +44,9 @@ func (nb *bayes) PriorOdds(l ft.Class) (float64, error) {
 	return odds(l, nb.classCases, nb.casesTotal)
 }
 
+// odds calculates odds of the class l using the number of cases per class
+// lc and the total number of cases casesTotal. It returns an error if the
+// class is unknown or if the odds are infinite.
 func odds(
 	l ft.Class,
 	lc map[ft.Class]int,
@@ -58,10 +64,13 @@ func odds(
 	return pL / (1 - pL), nil
 }
 
+// Odds is a placeholder that is not implemented yet. It always returns
+// zero odds and a nil error.
 func (b *bayes) Odds(lfs ft.ClassFeatures) (float64, error) {
 	return 0, nil
 }
 
+// checkFeature returns an error if the feature was not seen during training.
 func (nb *bayes) checkFeature(f ft.Feature) error {
 	var ok bool
 	if _, ok = nb.featureCases[f]; !ok {
@@ -70,6 +79,7 @@ func (nb *bayes) checkFeature(f ft.Feature) error {
 	return nil
 }
 
+// checkClass returns an error if the class was not seen during training.
 func (nb *bayes) checkClass(l ft.Class) error {
 	if _, ok := nb.classCases[l]; !ok {
 		return fmt.Errorf("there is no label '%s'", l)
@@ -77,7 +87,10 @@ func (nb *bayes) checkClass(l ft.Class) error {
 	return nil
 }
 
+// featTotal recalculates the total number of cases for every feature across
+// all classes and stores them in featureTotal.
 func (nb *bayes) featTotal() {
+	nb.featureTotal = make(map[ft.Feature]int, len(nb.featureCases))
 	for fk, fv := range nb.featureCases {
 		for _, v := range fv {
 			nb.featureTotal[fk] += v

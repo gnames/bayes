@@ -40,8 +40,9 @@ func OptPriorOdds(lc map[ft.Class]int) Option {
 	}
 }
 
-// OptIgnorePriorOdds might be needed if it is a muV
-// PriorOdds already are accounted for.
+// OptIgnorePriorOdds allows to calculate posterior odds using only
+// likelihoods of features, without taking prior odds into account. It might
+// be needed if prior odds are already accounted for elsewhere.
 func OptIgnorePriorOdds(b bool) Option {
 	return func(o *calcOpts) {
 		o.ignorePriorOdds = b
@@ -75,6 +76,7 @@ func (nb *bayes) PosteriorOdds(
 	return nb.multiPosterior(fs, lc, ct, o.ignorePriorOdds)
 }
 
+// noSuchFeature returns true if the feature was not seen during training.
 func (nb *bayes) noSuchFeature(f ft.Feature) bool {
 	if _, ok := nb.featureCases[f]; ok {
 		return false
@@ -82,6 +84,10 @@ func (nb *bayes) noSuchFeature(f ft.Feature) bool {
 	return true
 }
 
+// multiPosterior calculates posterior odds for every class using the given
+// features. Features unknown to the training data are skipped. Prior odds
+// are calculated from classCases and casesTotal, unless ignorePriorOdds is
+// true. It returns an error if none of the features are known.
 func (nb *bayes) multiPosterior(
 	features []ft.Feature,
 	classCases map[ft.Class]int,
@@ -136,16 +142,28 @@ func (nb *bayes) multiPosterior(
 			maxClass = class
 		}
 	}
+	// copy classCases, so callers cannot change the classifier's data
+	// through the result.
+	cc := make(pst.ClassCases, len(classCases))
+	for k, v := range classCases {
+		cc[k] = v
+	}
+
 	p := pst.Odds{
 		ClassOdds:   oddsPost,
 		MaxClass:    maxClass,
 		MaxOdds:     maxOdds,
-		ClassCases:  classCases,
+		ClassCases:  cc,
 		Likelihoods: likelihoods,
 	}
 	return p, nil
 }
 
+// Likelihood calculates the likelihood of a feature for a class, that is
+// the ratio of the probability of the feature in the class to the
+// probability of the feature in all other classes. Zero counts are replaced
+// by 1 to avoid division by zero and zero likelihoods. It returns an error
+// if the feature or the class are unknown.
 func (nb *bayes) Likelihood(
 	feature ft.Feature,
 	class ft.Class,
