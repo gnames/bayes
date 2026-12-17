@@ -3,6 +3,8 @@ package bayes
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/gnames/bayes/ent/bayesdump"
@@ -62,38 +64,98 @@ func (nb *bayes) Inspect() bayesdump.BayesDump {
 	}
 }
 
-// UnmarshalJSON deserializes JSON data to a NaiveBayes object.
+// UnmarshalJSON deserializes JSON data to a NaiveBayes object. It returns
+// an error if the data are not consistent, and then leaves the object
+// unchanged.
 func (nb *bayes) UnmarshalJSON(data []byte) error {
 	var res bayesdump.BayesDump
 	if err := json.Unmarshal(data, &res); err != nil {
 		return err
 	}
 
-	nb.classes = make([]ft.Class, len(res.Classes))
+	tmp, err := fromDump(res)
+	if err != nil {
+		return fmt.Errorf("invalid bayes dump: %w", err)
+	}
+	*nb = *tmp
+	return nil
+}
+
+// fromDump creates a bayes object from a dump and checks that the data
+// are consistent: every class is listed once and has cases, the total
+// number of cases is the sum of the class cases, and feature cases belong
+// to known classes and are not negative.
+func fromDump(res bayesdump.BayesDump) (*bayes, error) {
+	if len(res.Classes) == 0 {
+		return nil, errors.New("there are no classes")
+	}
+
+	nb := &bayes{
+		classes:      make([]ft.Class, len(res.Classes)),
+		classCases:   make(map[ft.Class]int, len(res.ClassCases)),
+		featureCases: make(map[ft.Feature]map[ft.Class]int),
+	}
+
 	for i, v := range res.Classes {
 		nb.classes[i] = ft.Class(v)
 	}
 	slices.Sort(nb.classes)
-
-	nb.casesTotal = res.CasesTotal
-
-	for k, v := range res.ClassCases {
-		nb.classCases[ft.Class(k)] = v
+	for i := 1; i < len(nb.classes); i++ {
+		if nb.classes[i] == nb.classes[i-1] {
+			return nil, fmt.Errorf("class '%s' is listed twice", nb.classes[i])
+		}
 	}
+
+	if len(res.ClassCases) != len(nb.classes) {
+		return nil, fmt.Errorf(
+			"%d classes, but cases for %d classes",
+			len(nb.classes), len(res.ClassCases),
+		)
+	}
+	var total int
+	for _, class := range nb.classes {
+		v, ok := res.ClassCases[string(class)]
+		if !ok {
+			return nil, fmt.Errorf("no cases for class '%s'", class)
+		}
+		if v <= 0 {
+			return nil, fmt.Errorf("class '%s' has %d cases", class, v)
+		}
+		nb.classCases[class] = v
+		total += v
+	}
+	if total != res.CasesTotal {
+		return nil, fmt.Errorf(
+			"casesTotal is %d, but classes have %d cases",
+			res.CasesTotal, total,
+		)
+	}
+	nb.casesTotal = total
 
 	for k1, v1 := range res.FeatureCases {
 		name := ft.Name(k1)
 		for k2, v2 := range v1 {
-			v := make(map[ft.Class]int)
 			f := ft.Feature{Name: name, Value: ft.Value(k2)}
-			nb.featureCases[f] = v
+			nb.featureCases[f] = make(map[ft.Class]int, len(v2))
 			for k3, v3 := range v2 {
 				class := ft.Class(k3)
+				if _, ok := nb.classCases[class]; !ok {
+					return nil, fmt.Errorf(
+						"feature '%s: %s' has unknown class '%s'",
+						f.Name, f.Value, class,
+					)
+				}
+				if v3 < 0 {
+					return nil, fmt.Errorf(
+						"feature '%s: %s' has %d cases for class '%s'",
+						f.Name, f.Value, v3, class,
+					)
+				}
 				nb.featureCases[f][class] = v3
 			}
 		}
 	}
 
 	nb.featTotal()
-	return nil
+	return nb, nil
 }

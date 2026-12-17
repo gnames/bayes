@@ -29,7 +29,8 @@ type calcOpts struct {
 // Sometimes prior odds during classification event are very different from
 // ones aquired during training. If for example 'real' prior odds are 100 times
 // larger it means the calculated posterior odds will be 100 times smaller than
-// what they would suppose to be.
+// what they would suppose to be. The counts must not be negative, otherwise
+// PosteriorOdds returns an error.
 func OptPriorOdds(lc map[ft.Class]int) Option {
 	return func(o *calcOpts) {
 		o.classCases = lc
@@ -67,6 +68,13 @@ func (nb *bayes) PosteriorOdds(
 	if o.classCases != nil {
 		lc = o.classCases
 		ct = o.casesTotal
+		for class, v := range lc {
+			if v < 0 {
+				return pst.Odds{}, fmt.Errorf(
+					"prior odds: class '%s' has %d cases", class, v,
+				)
+			}
+		}
 	}
 
 	l := len(lc)
@@ -176,7 +184,8 @@ func (nb *bayes) multiPosterior(
 // the ratio of the probability of the feature in the class to the
 // probability of the feature in all other classes. Zero counts are replaced
 // by 1 to avoid division by zero and zero likelihoods. It returns an error
-// if the feature or the class are unknown.
+// if the feature or the class are unknown, or if there are no cases of other
+// classes.
 func (nb *bayes) Likelihood(
 	feature ft.Feature,
 	class ft.Class,
@@ -189,6 +198,14 @@ func (nb *bayes) Likelihood(
 	if err != nil {
 		return 0, err
 	}
+	casesRest := nb.casesTotal - nb.classCases[class]
+	if casesRest == 0 {
+		return 0, fmt.Errorf(
+			"cannot calculate likelihood for class '%s': "+
+				"there are no cases of other classes", class,
+		)
+	}
+
 	smooth := 1
 
 	countFeature := nb.featureCases[feature][class]
@@ -206,6 +223,6 @@ func (nb *bayes) Likelihood(
 	// end crude smoothing
 
 	pFeature := float64(countFeature) / float64(nb.classCases[class])
-	pRest := float64(countRest) / float64(nb.casesTotal-nb.classCases[class])
+	pRest := float64(countRest) / float64(casesRest)
 	return pFeature / pRest, nil
 }

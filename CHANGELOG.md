@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fix: `Load` returns an error for an inconsistent dump (no classes, a
+  class listed twice, classes and class cases that do not match, a class
+  without cases, a wrong `casesTotal`, feature cases of an unknown class or
+  negative feature cases) and leaves the classifier unchanged. Before, such
+  a dump could load and give empty or wrong results without an error.
+- Fix: `PosteriorOdds` returns an error if `OptPriorOdds` has negative
+  counts. Before, it calculated negative odds.
+- Fix: `Likelihood` returns an error if there are no cases of other classes.
+  Before, it returned zero.
 - Breaking: prior odds are no longer kept in `posterior.Odds.Likelihoods`
   as a `priorOdds: true` feature, where a real feature with that name and
   value would overwrite them. They are in the new `posterior.Odds.PriorOdds`

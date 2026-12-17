@@ -104,6 +104,94 @@ func TestLoadReplaces(t *testing.T) {
 	assertSameOdds(t, src, trained, lfs3)
 }
 
+// TestLoadInvalid checks that Load refuses inconsistent dumps and leaves
+// the classifier unchanged.
+func TestLoadInvalid(t *testing.T) {
+	feats := `"featureCases":{"CookieF":{"plain":{"A":3,"B":1}}}`
+	tests := []struct {
+		msg, dump, err string
+	}{
+		{"no classes",
+			`{"casesTotal":6,"classCases":{"A":3,"B":3},` + feats + `}`,
+			"there are no classes"},
+		{"class twice",
+			`{"classes":["A","B","A"],"casesTotal":6,"classCases":{"A":3,"B":3},` +
+				feats + `}`,
+			"class 'A' is listed twice"},
+		{"class without cases",
+			`{"classes":["A","B"],"casesTotal":3,"classCases":{"A":3},` + feats + `}`,
+			"2 classes, but cases for 1 classes"},
+		{"cases of unlisted class",
+			`{"classes":["A","C"],"casesTotal":6,"classCases":{"A":3,"B":3},` +
+				feats + `}`,
+			"no cases for class 'C'"},
+		{"zero cases",
+			`{"classes":["A","B"],"casesTotal":3,"classCases":{"A":3,"B":0},` +
+				feats + `}`,
+			"class 'B' has 0 cases"},
+		{"wrong total",
+			`{"classes":["A","B"],"casesTotal":5,"classCases":{"A":3,"B":3},` +
+				feats + `}`,
+			"casesTotal is 5, but classes have 6 cases"},
+		{"feature of unknown class",
+			`{"classes":["A","B"],"casesTotal":6,"classCases":{"A":3,"B":3},` +
+				`"featureCases":{"CookieF":{"plain":{"A":3,"X":1}}}}`,
+			"feature 'CookieF: plain' has unknown class 'X'"},
+		{"negative feature cases",
+			`{"classes":["A","B"],"casesTotal":6,"classCases":{"A":3,"B":3},` +
+				`"featureCases":{"CookieF":{"plain":{"A":3,"B":-1}}}}`,
+			"feature 'CookieF: plain' has -1 cases for class 'B'"},
+	}
+
+	for _, v := range tests {
+		t.Run(v.msg, func(t *testing.T) {
+			nb := bayes.New()
+			nb.Train(cookieJarsFeatures())
+			before := nb.Inspect()
+			err := nb.Load([]byte(v.dump))
+			assert.EqualError(t, err, "invalid bayes dump: "+v.err)
+			assert.Equal(t, before, nb.Inspect())
+		})
+	}
+
+	// a consistent dump with one class is fine.
+	nb := bayes.New()
+	err := nb.Load([]byte(`{"classes":["A"],"casesTotal":3,` +
+		`"classCases":{"A":3},"featureCases":{"CookieF":{"plain":{"A":3}}}}`))
+	assert.Nil(t, err)
+	assert.Equal(t, 3, nb.Inspect().CasesTotal)
+}
+
+// TestNegativePriorOdds checks that PosteriorOdds refuses negative counts
+// of prior odds.
+func TestNegativePriorOdds(t *testing.T) {
+	nb := bayes.New()
+	nb.Train(cookieJarsFeatures())
+	lc := map[ft.Class]int{"Jar1": -5, "Jar2": 10}
+	p, err := nb.PosteriorOdds(
+		[]ft.Feature{{Name: "CookieF", Value: "plain"}},
+		bayes.OptPriorOdds(lc),
+	)
+	assert.EqualError(t, err, "prior odds: class 'Jar1' has -5 cases")
+	assert.Equal(t, pst.Odds{}, p)
+}
+
+// TestLikelihoodSingleClass checks that Likelihood returns an error
+// instead of zero if there are no cases of other classes.
+func TestLikelihoodSingleClass(t *testing.T) {
+	f := ft.Feature{Name: "CookieF", Value: "plain"}
+	nb := bayes.New()
+	nb.Train([]ft.ClassFeatures{
+		{Class: "A", Features: []ft.Feature{f}},
+		{Class: "A", Features: []ft.Feature{f}},
+	})
+	lh, err := nb.Likelihood(f, "A")
+	assert.EqualError(t, err,
+		"cannot calculate likelihood for class 'A': "+
+			"there are no cases of other classes")
+	assert.Equal(t, 0.0, lh)
+}
+
 // TestResultClassCasesCopy checks that changing ClassCases of a result
 // does not change the classifier or the caller's prior odds.
 func TestResultClassCasesCopy(t *testing.T) {
