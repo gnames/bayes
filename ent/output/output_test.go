@@ -18,11 +18,22 @@ func TestMarshal(t *testing.T) {
 		"two":   0,
 		"three": 51.00332,
 		"four":  12.112,
+		"b":     12.112,
+		"a":     12.112,
 	}
-	res, err := json.Marshal(odds)
-	assert.Nil(err)
+	exp := `[{"feature":"three","odds":51.00332},` +
+		`{"feature":"one","odds":44},` +
+		`{"feature":"a","odds":12.112},` +
+		`{"feature":"b","odds":12.112},` +
+		`{"feature":"four","odds":12.112},` +
+		`{"feature":"two","odds":0}]`
 
-	assert.Contains(string(res), "[{\"feature\":")
+	// map order is random, so run it several times.
+	for range 20 {
+		res, err := json.Marshal(odds)
+		assert.Nil(err)
+		assert.Equal(exp, string(res))
+	}
 }
 
 func TestUnmarshal(t *testing.T) {

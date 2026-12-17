@@ -18,7 +18,7 @@ type BayesDump struct {
 	// classes during training.
 	ClassCases map[string]int `json:"classCases"`
 
-	// FeatureCases is the entities from training paritioned by separate
-	// features.
+	// FeatureCases is the number of entities from training partitioned by
+	// feature name, feature value and class.
 	FeatureCases map[string]map[string]map[string]int `json:"featureCases"`
 }

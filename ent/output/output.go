@@ -43,7 +43,8 @@ type oddsOutput struct {
 }
 
 // MarshalJSON serializes OddsDetails into a JSON array of features and
-// their odds, sorted by odds in descending order.
+// their odds, sorted by odds in descending order. Features with the same
+// odds are sorted by name, so the output is always the same.
 func (od OddsDetails) MarshalJSON() ([]byte, error) {
 	odds := make([]oddsOutput, len(od))
 
@@ -54,7 +55,10 @@ func (od OddsDetails) MarshalJSON() ([]byte, error) {
 	}
 
 	sort.Slice(odds, func(i, j int) bool {
-		return odds[i].Odds > odds[j].Odds
+		if odds[i].Odds != odds[j].Odds {
+			return odds[i].Odds > odds[j].Odds
+		}
+		return odds[i].Feature < odds[j].Feature
 	})
 
 	return json.Marshal(odds)

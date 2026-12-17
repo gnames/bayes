@@ -23,8 +23,8 @@ type Serializer interface {
 	// Load takes a slice of bytes created by Dump and replaces the data of
 	// the Bayes instance with it.
 	Load([]byte) error
-	// Dump takes an internal data of a Bayes instance, converts it to
-	// object.Object and serializes it to slice of bytes.
+	// Dump takes the internal data of a Bayes instance, converts it to
+	// bayesdump.BayesDump and serializes it to JSON.
 	Dump() ([]byte, error)
 }
 
@@ -33,8 +33,8 @@ type Serializer interface {
 type Calc interface {
 	// PriorOdds method returns Odds from the training.
 	PriorOdds(ft.Class) (float64, error)
-	// PosteriorOdds uses set of features to determing which class they belong
-	// to with the most probability.
+	// PosteriorOdds uses a set of features to determine which class they
+	// most probably belong to.
 	PosteriorOdds([]ft.Feature, ...Option) (posterior.Odds, error)
 	// Likelihood gives an isolated likelihood of a feature.
 	Likelihood(ft.Feature, ft.Class) (float64, error)

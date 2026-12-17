@@ -24,7 +24,7 @@ type bayes struct {
 	// featureCases is the number of entities per a particular feature.
 	featureCases map[ft.Feature]map[ft.Class]int
 
-	// featureTotal is the number of all entities for a perticular feature.
+	// featureTotal is the number of all entities for a particular feature.
 	featureTotal map[ft.Feature]int
 }
 
@@ -64,12 +64,6 @@ func odds(
 	return pL / (1 - pL), nil
 }
 
-// Odds is a placeholder that is not implemented yet. It always returns
-// zero odds and a nil error.
-func (b *bayes) Odds(lfs ft.ClassFeatures) (float64, error) {
-	return 0, nil
-}
-
 // checkFeature returns an error if the feature was not seen during training.
 func (nb *bayes) checkFeature(f ft.Feature) error {
 	var ok bool
@@ -82,7 +76,7 @@ func (nb *bayes) checkFeature(f ft.Feature) error {
 // checkClass returns an error if the class was not seen during training.
 func (nb *bayes) checkClass(l ft.Class) error {
 	if _, ok := nb.classCases[l]; !ok {
-		return fmt.Errorf("there is no label '%s'", l)
+		return fmt.Errorf("unknown class '%s'", l)
 	}
 	return nil
 }

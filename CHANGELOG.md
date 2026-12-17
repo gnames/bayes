@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Change: `Likelihood` error for an unknown class is `unknown class '...'`
+  instead of `there is no label '...'`, as in `PriorOdds`.
+- Fix: `OddsDetails` JSON is always in the same order; features with the
+  same odds are sorted by name.
+- Remove the unimplemented `Odds` method, which always returned zero.
 - Fix: `Load` returns an error for an inconsistent dump (no classes, a
   class listed twice, classes and class cases that do not match, a class
   without cases, a wrong `casesTotal`, feature cases of an unknown class or

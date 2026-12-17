@@ -21,7 +21,7 @@ Finding a probability that a hypothesis is true can be considered a
 classification event.  Given prior knowledge and a new evidence we are able to
 classify an entity to a hypothesis that has the highest posterior probability.
 
-Using odds instead of probabilities
+# Using odds instead of probabilities
 
 It is possible to represent Bayes theorem using odds. Odds describe how likely
 a hypothesis is in comparison to all other possible hypotheses.
@@ -53,7 +53,7 @@ apply it "naively" state that their evidences are completely independent from
 each other. In practice Naive Bayes approach often shows good results in spite
 of this known fallacy.
 
-Training and prior odds
+# Training and prior odds
 
 It is quite possible that while likelihoods of evidences are representative for
 classification data the prior odds from the training are not.  As in the
@@ -62,7 +62,7 @@ hypothesis much better in Antarctica because odds to meet a penguin there are
 much higher than in the northern hemisphere. Therefore we give an ability to
 supply prior probability value at a classification event.
 
-Terminology
+# Terminology
 
 In natural language processing `evidences` are often called `features`. We
 follow the same convention in this package.

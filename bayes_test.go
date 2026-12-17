@@ -429,11 +429,11 @@ func TestLikelihood(t *testing.T) {
 		assert.EqualError(t, err, "no feature with name 'CookieF' and value 'wood'")
 	})
 
-	t.Run("returns error if label is not known", func(t *testing.T) {
+	t.Run("returns error if class is not known", func(t *testing.T) {
 		f := ft.Feature{Name: "CookieF", Value: "plain"}
 
 		_, err := nb.Likelihood(f, ft.Class("Box"))
-		assert.EqualError(t, err, "there is no label 'Box'")
+		assert.EqualError(t, err, "unknown class 'Box'")
 	})
 }
 

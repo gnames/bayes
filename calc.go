@@ -27,9 +27,9 @@ type calcOpts struct {
 
 // OptPriorOdds allows dynamical change of prior odds used in calculations.
 // Sometimes prior odds during classification event are very different from
-// ones aquired during training. If for example 'real' prior odds are 100 times
+// ones acquired during training. If for example 'real' prior odds are 100 times
 // larger it means the calculated posterior odds will be 100 times smaller than
-// what they would suppose to be. The counts must not be negative, otherwise
+// what they are supposed to be. The counts must not be negative, otherwise
 // PosteriorOdds returns an error.
 func OptPriorOdds(lc map[ft.Class]int) Option {
 	return func(o *calcOpts) {
