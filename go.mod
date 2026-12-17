@@ -1,6 +1,8 @@
 module github.com/gnames/bayes
 
-go 1.24.1
+go 1.27.0
+
+toolchain go1.27.5
 
 require github.com/stretchr/testify v1.8.4
 
