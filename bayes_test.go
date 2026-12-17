@@ -806,7 +806,7 @@ func threeCookieJarsFeatures() []ft.ClassFeatures {
 
 func Example() {
 	// there are two jars of cookies, they are our training set.
-	// Cookies have be round or star-shaped.
+	// Cookies can be round or star-shaped.
 	// There are plain or chocolate chips cookies.
 	jar1 := ft.Class("Jar1")
 	jar2 := ft.Class("Jar2")
@@ -875,7 +875,9 @@ func Example() {
 	}
 
 	nb := bayes.New()
-	nb.Train(lfs)
+	if err := nb.Train(lfs); err != nil {
+		log.Fatal(err)
+	}
 	oddsPrior, err := nb.PriorOdds(jar1)
 	if err != nil {
 		log.Println(err)

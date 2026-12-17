@@ -2,51 +2,72 @@
 
 ## Unreleased
 
-- Breaking: `Train` returns an error. It refuses a case with an empty class
-  and leaves the classifier unchanged. `Load` refuses an empty class too.
-  Calls that ignore the result still compile, but other implementations of
-  the `Trainer` interface have to change.
-- Change: clearer errors from `PosteriorOdds`: "need at least 2 trained
-  classes, have N" instead of "classes are empty", "there are no cases" when
+## [v0.6.0] - 2026-12-17 Thu
+
+This release fixes several bugs that gave wrong odds without an error, and
+has backward incompatible changes.
+
+### Breaking
+
+- `Train` returns an error. It refuses a case with an empty class and
+  leaves the classifier unchanged. Calls that ignore the result still
+  compile, but other implementations of the `Trainer` interface have to
+  change.
+- Prior odds are no longer kept in `posterior.Odds.Likelihoods` as a
+  `priorOdds: true` feature, where a real feature with that name and value
+  would overwrite them. They are in the new `posterior.Odds.PriorOdds`
+  field. `output.New` keeps them under the key `priorOdds`
+  (`output.PriorOddsKey`) instead of `priorOdds: true`.
+- `Load` replaces the data of the classifier instead of merging with it.
+- `Load` returns an error for an inconsistent dump (no classes, an empty
+  class, a class listed twice, classes and class cases that do not match, a
+  class without cases, a wrong `casesTotal`, feature cases of an unknown
+  class or negative feature cases) and leaves the classifier unchanged.
+  Before, such a dump could load and give empty or wrong results.
+- A feature repeated in a training case or in `PosteriorOdds` input is used
+  once. Before, its likelihood was multiplied in for every copy, so odds
+  calculated with repeated features change.
+- Remove the unimplemented `Odds` method, which always returned zero.
+
+### Fixes
+
+- `PosteriorOdds` is safe for concurrent use. Options of a call were kept in
+  the classifier, so parallel calls with different prior odds got each
+  other's odds.
+- Training more than once or loading into a classifier that already had
+  data counted cases twice.
+- `posterior.Odds.ClassCases` is a copy, changing it does not change the
+  classifier.
+- `MaxClass` is deterministic. Classes are sorted, a tie goes to the first
+  class in alphabetical order, and `MaxClass` is set even if all odds are
+  zero.
+- `PosteriorOdds` returns an error if `OptPriorOdds` has negative counts.
+  Before, it calculated negative odds.
+- `Likelihood` returns an error if there are no cases of other classes.
+  Before, it returned zero.
+- With `OptIgnorePriorOdds(true)`, prior odds are not calculated, so
+  `OptPriorOdds` values cannot cause an error.
+- `OddsDetails.UnmarshalJSON` lost the decoded data.
+- `OddsDetails` JSON is always in the same order; features with the same
+  odds are sorted by name.
+
+### Changes
+
+- Clearer errors from `PosteriorOdds`: "need at least 2 trained classes,
+  have N" instead of "classes are empty", "there are no cases" when
   `OptPriorOdds` counts are all zero, "no cases for trained class" when
   `OptPriorOdds` misses a trained class, and "infinite odds: all cases
   belong to class" instead of "infinite prior odds".
-- Fix: with `OptIgnorePriorOdds(true)`, prior odds are not calculated, so
-  `OptPriorOdds` values cannot cause an error.
-- Change: `Likelihood` error for an unknown class is `unknown class '...'`
-  instead of `there is no label '...'`, as in `PriorOdds`.
-- Fix: `OddsDetails` JSON is always in the same order; features with the
-  same odds are sorted by name.
-- Remove the unimplemented `Odds` method, which always returned zero.
-- Fix: `Load` returns an error for an inconsistent dump (no classes, a
-  class listed twice, classes and class cases that do not match, a class
-  without cases, a wrong `casesTotal`, feature cases of an unknown class or
-  negative feature cases) and leaves the classifier unchanged. Before, such
-  a dump could load and give empty or wrong results without an error.
-- Fix: `PosteriorOdds` returns an error if `OptPriorOdds` has negative
-  counts. Before, it calculated negative odds.
-- Fix: `Likelihood` returns an error if there are no cases of other classes.
-  Before, it returned zero.
-- Breaking: prior odds are no longer kept in `posterior.Odds.Likelihoods`
-  as a `priorOdds: true` feature, where a real feature with that name and
-  value would overwrite them. They are in the new `posterior.Odds.PriorOdds`
-  field. `output.New` keeps them under the key `priorOdds`
-  (`output.PriorOddsKey`) instead of `priorOdds: true`.
-- Fix: a feature repeated in a training case or in `PosteriorOdds` input is
-  used once. Before, its likelihood was multiplied in for every copy.
-- Fix: `MaxClass` is deterministic. Classes are sorted, a tie goes to the
-  first class in alphabetical order, and `MaxClass` is set even if all odds
-  are zero.
-- Breaking: `Load` replaces the data of the classifier instead of merging
-  with it.
-- Fix: training more than once or loading into a classifier that already
-  had data counted cases twice.
-- Fix: `posterior.Odds.ClassCases` is a copy, changing it does not change
-  the classifier.
-- Fix: `OddsDetails.UnmarshalJSON` lost the decoded data.
-- Fix: `PosteriorOdds` is safe for concurrent use. Options of a call were
-  kept in the classifier, so parallel calls with different prior odds got
-  each other's odds.
+- `Likelihood` error for an unknown class is `unknown class '...'` instead
+  of `there is no label '...'`, as in `PriorOdds`.
+- The minimum Go version is 1.22.
+- Continuous integration runs on GitHub Actions instead of Travis.
+- Add a justfile for running tests.
+
+## [v0.5.3] - 2025-04-15 Tue
+
+- Fix: typo in the "unknown class" error message.
+- Add DOI to README and CITATION.cff.
 
 ## [v0.5.2] - 2024-12-02 Mon
 
@@ -112,10 +133,22 @@
 
 This document follows [changelog guidelines]
 
+[changelog guidelines]: https://keepachangelog.com/en/1.0.0/
+[v0.6.0]: https://github.com/gnames/bayes/compare/v0.5.3...v0.6.0
+[v0.5.3]: https://github.com/gnames/bayes/compare/v0.5.2...v0.5.3
+[v0.5.2]: https://github.com/gnames/bayes/compare/v0.5.1...v0.5.2
+[v0.5.1]: https://github.com/gnames/bayes/compare/v0.5.0...v0.5.1
+[v0.5.0]: https://github.com/gnames/bayes/compare/v0.4.0...v0.5.0
+[v0.4.0]: https://github.com/gnames/bayes/compare/v0.3.0...v0.4.0
+[v0.3.0]: https://github.com/gnames/bayes/compare/v0.2.1...v0.3.0
+[v0.2.1]: https://github.com/gnames/bayes/compare/v0.2.0...v0.2.1
+[v0.2.0]: https://github.com/gnames/bayes/compare/v0.1.3...v0.2.0
 [v0.1.3]: https://github.com/gnames/bayes/compare/v0.1.2...v0.1.3
 [v0.1.2]: https://github.com/gnames/bayes/compare/v0.1.1...v0.1.2
 [v0.1.1]: https://github.com/gnames/bayes/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/gnames/bayes/tree/v0.1.0
+[#17]: https://github.com/gnames/bayes/issues/17
+[#16]: https://github.com/gnames/bayes/issues/16
 [#15]: https://github.com/gnames/bayes/issues/15
 [#14]: https://github.com/gnames/bayes/issues/14
 [#13]: https://github.com/gnames/bayes/issues/13
