@@ -82,7 +82,8 @@ func (nb *bayes) UnmarshalJSON(data []byte) error {
 }
 
 // fromDump creates a bayes object from a dump and checks that the data
-// are consistent: every class is listed once and has cases, the total
+// are consistent: every class is not empty, is listed once and has cases,
+// the total
 // number of cases is the sum of the class cases, and feature cases belong
 // to known classes and are not negative.
 func fromDump(res bayesdump.BayesDump) (*bayes, error) {
@@ -100,6 +101,9 @@ func fromDump(res bayesdump.BayesDump) (*bayes, error) {
 		nb.classes[i] = ft.Class(v)
 	}
 	slices.Sort(nb.classes)
+	if nb.classes[0] == "" {
+		return nil, errors.New("there is an empty class")
+	}
 	for i := 1; i < len(nb.classes); i++ {
 		if nb.classes[i] == nb.classes[i-1] {
 			return nil, fmt.Errorf("class '%s' is listed twice", nb.classes[i])

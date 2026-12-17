@@ -46,21 +46,25 @@ func (nb *bayes) PriorOdds(l ft.Class) (float64, error) {
 
 // odds calculates odds of the class l using the number of cases per class
 // lc and the total number of cases casesTotal. It returns an error if the
-// class is unknown or if the odds are infinite.
+// class is unknown, if there are no cases, or if the odds are infinite.
 func odds(
 	l ft.Class,
 	lc map[ft.Class]int,
 	casesTotal int,
 ) (float64, error) {
-	var freq int
-	var ok bool
-	if freq, ok = lc[l]; !ok {
+	freq, ok := lc[l]
+	if !ok {
 		return 0, fmt.Errorf("unknown class '%s'", l)
 	}
-	pL := float64(freq) / float64(casesTotal)
-	if pL == 1 || casesTotal == 0 {
-		return 0, errors.New("infinite prior odds")
+	if casesTotal == 0 {
+		return 0, errors.New("there are no cases")
 	}
+	if freq == casesTotal {
+		return 0, fmt.Errorf(
+			"infinite odds: all cases belong to class '%s'", l,
+		)
+	}
+	pL := float64(freq) / float64(casesTotal)
 	return pL / (1 - pL), nil
 }
 

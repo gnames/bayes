@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Breaking: `Train` returns an error. It refuses a case with an empty class
+  and leaves the classifier unchanged. `Load` refuses an empty class too.
+  Calls that ignore the result still compile, but other implementations of
+  the `Trainer` interface have to change.
+- Change: clearer errors from `PosteriorOdds`: "need at least 2 trained
+  classes, have N" instead of "classes are empty", "there are no cases" when
+  `OptPriorOdds` counts are all zero, "no cases for trained class" when
+  `OptPriorOdds` misses a trained class, and "infinite odds: all cases
+  belong to class" instead of "infinite prior odds".
+- Fix: with `OptIgnorePriorOdds(true)`, prior odds are not calculated, so
+  `OptPriorOdds` values cannot cause an error.
 - Change: `Likelihood` error for an unknown class is `unknown class '...'`
   instead of `there is no label '...'`, as in `PriorOdds`.
 - Fix: `OddsDetails` JSON is always in the same order; features with the

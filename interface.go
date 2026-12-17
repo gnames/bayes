@@ -10,8 +10,9 @@ import (
 // data from the training set.
 type Trainer interface {
 	// Train collects data from the training set, where every element
-	// contains a class and features of one training case.
-	Train([]ft.ClassFeatures)
+	// contains a class and features of one training case. It returns an
+	// error if a case has an empty class.
+	Train([]ft.ClassFeatures) error
 }
 
 // Serializer provides methods for dumping data from Bayes object to

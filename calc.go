@@ -29,7 +29,8 @@ type calcOpts struct {
 // Sometimes prior odds during classification event are very different from
 // ones acquired during training. If for example 'real' prior odds are 100 times
 // larger it means the calculated posterior odds will be 100 times smaller than
-// what they are supposed to be. The counts must not be negative, otherwise
+// what they are supposed to be. The map must have every trained class, and
+// may have other classes too. The counts must not be negative, otherwise
 // PosteriorOdds returns an error.
 func OptPriorOdds(lc map[ft.Class]int) Option {
 	return func(o *calcOpts) {
@@ -43,7 +44,8 @@ func OptPriorOdds(lc map[ft.Class]int) Option {
 
 // OptIgnorePriorOdds allows to calculate posterior odds using only
 // likelihoods of features, without taking prior odds into account. It might
-// be needed if prior odds are already accounted for elsewhere.
+// be needed if prior odds are already accounted for elsewhere. With it
+// OptPriorOdds is ignored.
 func OptIgnorePriorOdds(b bool) Option {
 	return func(o *calcOpts) {
 		o.ignorePriorOdds = b
@@ -63,25 +65,39 @@ func (nb *bayes) PosteriorOdds(
 		opt(&o)
 	}
 
+	if l := len(nb.classes); l < 2 {
+		return pst.Odds{}, fmt.Errorf(
+			"need at least 2 trained classes, have %d", l,
+		)
+	}
+
 	lc := nb.classCases
 	ct := nb.casesTotal
-	if o.classCases != nil {
+	if o.classCases != nil && !o.ignorePriorOdds {
 		lc = o.classCases
 		ct = o.casesTotal
-		for class, v := range lc {
-			if v < 0 {
-				return pst.Odds{}, fmt.Errorf(
-					"prior odds: class '%s' has %d cases", class, v,
-				)
-			}
+		if err := nb.checkPriorCases(lc); err != nil {
+			return pst.Odds{}, fmt.Errorf("prior odds: %w", err)
 		}
 	}
 
-	l := len(lc)
-	if l < 2 {
-		return pst.Odds{}, errors.New("classes are empty")
-	}
 	return nb.multiPosterior(fs, lc, ct, o.ignorePriorOdds)
+}
+
+// checkPriorCases returns an error if the class cases given for prior odds
+// have negative counts or miss a trained class.
+func (nb *bayes) checkPriorCases(lc map[ft.Class]int) error {
+	for class, v := range lc {
+		if v < 0 {
+			return fmt.Errorf("class '%s' has %d cases", class, v)
+		}
+	}
+	for _, class := range nb.classes {
+		if _, ok := lc[class]; !ok {
+			return fmt.Errorf("no cases for trained class '%s'", class)
+		}
+	}
+	return nil
 }
 
 // noSuchFeature returns true if the feature was not seen during training.
@@ -136,12 +152,12 @@ func (nb *bayes) multiPosterior(
 
 	// nb.classes are sorted, so the first class wins a tie.
 	for i, class := range nb.classes {
-		odds, err := odds(class, classCases, casesTotal)
-		if err != nil {
-			return res, fmt.Errorf("cannot calculate odds: %w", err)
-		}
 		oddsPost[class] = 1
 		if !ignorePriorOdds {
+			odds, err := odds(class, classCases, casesTotal)
+			if err != nil {
+				return res, fmt.Errorf("prior odds: %w", err)
+			}
 			oddsPost[class] = odds
 			priorOdds[class] = odds
 		}

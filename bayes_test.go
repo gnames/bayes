@@ -162,6 +162,88 @@ func TestLoadInvalid(t *testing.T) {
 	assert.Equal(t, 3, nb.Inspect().CasesTotal)
 }
 
+// TestPosteriorOddsErrors checks that PosteriorOdds explains why it cannot
+// calculate odds.
+func TestPosteriorOddsErrors(t *testing.T) {
+	f := ft.Feature{Name: "CookieF", Value: "plain"}
+	trained := bayes.New()
+	assert.Nil(t, trained.Train(cookieJarsFeatures()))
+	one := bayes.New()
+	assert.Nil(t, one.Train([]ft.ClassFeatures{
+		{Class: "A", Features: []ft.Feature{f}},
+	}))
+
+	tests := []struct {
+		msg  string
+		nb   bayes.Bayes
+		opts []bayes.Option
+		err  string
+	}{
+		{"untrained", bayes.New(), nil,
+			"need at least 2 trained classes, have 0"},
+		{"untrained with prior odds", bayes.New(),
+			[]bayes.Option{bayes.OptPriorOdds(map[ft.Class]int{"A": 1, "B": 1})},
+			"need at least 2 trained classes, have 0"},
+		{"one class", one, nil,
+			"need at least 2 trained classes, have 1"},
+		{"prior odds without cases", trained,
+			[]bayes.Option{bayes.OptPriorOdds(map[ft.Class]int{"Jar1": 0, "Jar2": 0})},
+			"prior odds: there are no cases"},
+		{"prior odds miss a class", trained,
+			[]bayes.Option{bayes.OptPriorOdds(map[ft.Class]int{"Jar1": 1, "Other": 1})},
+			"prior odds: no cases for trained class 'Jar2'"},
+		{"infinite prior odds", trained,
+			[]bayes.Option{bayes.OptPriorOdds(map[ft.Class]int{"Jar1": 5, "Jar2": 0})},
+			"prior odds: infinite odds: all cases belong to class 'Jar1'"},
+	}
+	for _, v := range tests {
+		t.Run(v.msg, func(t *testing.T) {
+			_, err := v.nb.PosteriorOdds([]ft.Feature{f}, v.opts...)
+			assert.EqualError(t, err, v.err)
+		})
+	}
+
+	// prior odds are not checked, when they are ignored.
+	for _, lc := range []map[ft.Class]int{
+		{"Jar1": 0, "Jar2": 0},
+		{"Jar1": 5, "Jar2": 0},
+		{"Jar1": -5, "Jar2": 10},
+		{"Jar1": 1, "Other": 1},
+	} {
+		p, err := trained.PosteriorOdds([]ft.Feature{f},
+			bayes.OptPriorOdds(lc), bayes.OptIgnorePriorOdds(true))
+		assert.Nil(t, err)
+		assert.Nil(t, p.PriorOdds)
+		assert.Equal(t, ft.Class("Jar1"), p.MaxClass)
+	}
+
+	// prior odds may have classes that were not in training.
+	p, err := trained.PosteriorOdds([]ft.Feature{f},
+		bayes.OptPriorOdds(map[ft.Class]int{"Jar1": 1, "Jar2": 1, "Other": 2}))
+	assert.Nil(t, err)
+	assert.InDelta(t, 1.0/3, p.PriorOdds["Jar1"], 1e-9)
+}
+
+// TestEmptyClass checks that Train and Load refuse an empty class.
+func TestEmptyClass(t *testing.T) {
+	f := ft.Feature{Name: "CookieF", Value: "plain"}
+	nb := bayes.New()
+	assert.Nil(t, nb.Train(cookieJarsFeatures()))
+	before := nb.Inspect()
+
+	err := nb.Train([]ft.ClassFeatures{
+		{Class: "Jar1", Features: []ft.Feature{f}},
+		{Class: "", Features: []ft.Feature{f}},
+	})
+	assert.EqualError(t, err, "training case 1 has an empty class")
+	assert.Equal(t, before, nb.Inspect())
+
+	err = nb.Load([]byte(`{"classes":["","B"],"casesTotal":2,` +
+		`"classCases":{"":1,"B":1},"featureCases":{}}`))
+	assert.EqualError(t, err, "invalid bayes dump: there is an empty class")
+	assert.Equal(t, before, nb.Inspect())
+}
+
 // TestNegativePriorOdds checks that PosteriorOdds refuses negative counts
 // of prior odds.
 func TestNegativePriorOdds(t *testing.T) {
@@ -398,7 +480,8 @@ func TestPriorOdds(t *testing.T) {
 		o := nb.Inspect()
 		assert.Equal(t, 1, o.CasesTotal)
 		_, err := nb.PriorOdds(l)
-		assert.Equal(t, "infinite prior odds", err.Error())
+		assert.EqualError(t, err,
+			"infinite odds: all cases belong to class 'Surething'")
 	})
 }
 
