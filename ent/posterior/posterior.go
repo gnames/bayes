@@ -19,6 +19,10 @@ type Odds struct {
 	// MaxOdds is the odds of the MaxClass
 	MaxOdds float64
 
+	// PriorOdds are the prior odds used for each class. It is nil if
+	// prior odds were ignored.
+	PriorOdds map[ft.Class]float64
+
 	// ClassCases are the number of cases per class that were used to
 	// calculate prior odds.
 	ClassCases
@@ -31,6 +35,7 @@ type Odds struct {
 // final calculation of the prior odds.
 type ClassCases map[ft.Class]int
 
-// Likelihoods are the odds for each feachure for every class.
-// The multiplication product of all odds is the final odds for a class.
+// Likelihoods are the odds for each feature for every class.
+// The product of the prior odds and all the likelihoods of a class is the
+// final odds for the class.
 type Likelihoods map[ft.Class]map[ft.Feature]float64

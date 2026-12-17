@@ -3,6 +3,7 @@ package bayes
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 
 	"github.com/gnames/bayes/ent/bayesdump"
 	ft "github.com/gnames/bayes/ent/feature"
@@ -72,6 +73,7 @@ func (nb *bayes) UnmarshalJSON(data []byte) error {
 	for i, v := range res.Classes {
 		nb.classes[i] = ft.Class(v)
 	}
+	slices.Sort(nb.classes)
 
 	nb.casesTotal = res.CasesTotal
 

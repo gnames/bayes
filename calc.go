@@ -85,63 +85,75 @@ func (nb *bayes) noSuchFeature(f ft.Feature) bool {
 }
 
 // multiPosterior calculates posterior odds for every class using the given
-// features. Features unknown to the training data are skipped. Prior odds
-// are calculated from classCases and casesTotal, unless ignorePriorOdds is
-// true. It returns an error if none of the features are known.
+// features. Features unknown to the training data are skipped, and a feature
+// given more than once is used once. Prior odds are calculated from
+// classCases and casesTotal, unless ignorePriorOdds is true. It returns an
+// error if none of the features are known.
+//
+// If several classes have the same highest odds, MaxClass is the first of
+// them in alphabetical order.
 func (nb *bayes) multiPosterior(
 	features []ft.Feature,
 	classCases map[ft.Class]int,
 	casesTotal int,
 	ignorePriorOdds bool,
 ) (pst.Odds, error) {
+	var res pst.Odds
+
+	known := make([]ft.Feature, 0, len(features))
+	seen := make(map[ft.Feature]struct{}, len(features))
+	for _, f := range features {
+		// features are missing if training data did not have their value.
+		if nb.noSuchFeature(f) {
+			continue
+		}
+		if _, ok := seen[f]; ok {
+			continue
+		}
+		seen[f] = struct{}{}
+		known = append(known, f)
+	}
+	if len(known) == 0 {
+		return res, errors.New("all features are unknown")
+	}
+
 	var maxClass ft.Class
 	var maxOdds float64
-	var res pst.Odds
-	oddsPost := make(map[ft.Class]float64)
-	likelihoods := make(pst.Likelihoods)
+	var priorOdds map[ft.Class]float64
+	if !ignorePriorOdds {
+		priorOdds = make(map[ft.Class]float64, len(nb.classes))
+	}
+	oddsPost := make(map[ft.Class]float64, len(nb.classes))
+	likelihoods := make(pst.Likelihoods, len(nb.classes))
 
-	for _, class := range nb.classes {
+	// nb.classes are sorted, so the first class wins a tie.
+	for i, class := range nb.classes {
 		odds, err := odds(class, classCases, casesTotal)
 		if err != nil {
-			return res, fmt.Errorf("cannot calculate odds: %s", err.Error())
+			return res, fmt.Errorf("cannot calculate odds: %w", err)
 		}
 		oddsPost[class] = 1
 		if !ignorePriorOdds {
 			oddsPost[class] = odds
-		}
-		likelihoods[class] = make(map[ft.Feature]float64)
-		if !ignorePriorOdds {
-			po := ft.Feature{Name: "priorOdds", Value: "true"}
-			likelihoods[class][po] = odds
+			priorOdds[class] = odds
 		}
 
-		var i int
-		for _, f := range features {
-			// features are missing if training data did not have
-			// their value.
-			if nb.noSuchFeature(f) {
-				continue
-			}
-
+		likelihoods[class] = make(map[ft.Feature]float64, len(known))
+		for _, f := range known {
 			lh, err := nb.Likelihood(f, class)
 			if err != nil {
 				return res, err
 			}
 			likelihoods[class][f] = lh
-
-			i++
 			oddsPost[class] *= lh
 		}
 
-		if i == 0 {
-			return res, errors.New("all features are unknown")
-		}
-
-		if oddsPost[class] > maxOdds {
+		if i == 0 || oddsPost[class] > maxOdds {
 			maxOdds = oddsPost[class]
 			maxClass = class
 		}
 	}
+
 	// copy classCases, so callers cannot change the classifier's data
 	// through the result.
 	cc := make(pst.ClassCases, len(classCases))
@@ -153,6 +165,7 @@ func (nb *bayes) multiPosterior(
 		ClassOdds:   oddsPost,
 		MaxClass:    maxClass,
 		MaxOdds:     maxOdds,
+		PriorOdds:   priorOdds,
 		ClassCases:  cc,
 		Likelihoods: likelihoods,
 	}

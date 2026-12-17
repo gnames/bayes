@@ -1,6 +1,8 @@
 package bayes
 
 import (
+	"slices"
+
 	ft "github.com/gnames/bayes/ent/feature"
 )
 
@@ -21,13 +23,19 @@ func (nb *bayes) Train(lfs []ft.ClassFeatures) {
 		nb.casesTotal += v
 		count++
 	}
+	slices.Sort(nb.classes)
 	nb.featTotal()
 }
 
 // trainFeatures increments the counts of features of a single training case
-// for its class.
+// for its class. A feature given more than once in the case is counted once.
 func (nb *bayes) trainFeatures(lf ft.ClassFeatures) {
+	seen := make(map[ft.Feature]struct{}, len(lf.Features))
 	for _, v := range lf.Features {
+		if _, ok := seen[v]; ok {
+			continue
+		}
+		seen[v] = struct{}{}
 		if _, ok := nb.featureCases[v]; !ok {
 			nb.featureCases[v] = make(map[ft.Class]int)
 		}

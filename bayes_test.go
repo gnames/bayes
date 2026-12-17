@@ -8,6 +8,7 @@ import (
 
 	"github.com/gnames/bayes"
 	ft "github.com/gnames/bayes/ent/feature"
+	pst "github.com/gnames/bayes/ent/posterior"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -126,6 +127,133 @@ func TestResultClassCasesCopy(t *testing.T) {
 	assert.Nil(err)
 	p.ClassCases["Jar1"] = 1000
 	assert.Equal(10, lc["Jar1"])
+}
+
+// TestRepeatedFeatures checks that a feature given more than once is used
+// once, in training and in classification.
+func TestRepeatedFeatures(t *testing.T) {
+	assert := assert.New(t)
+	plain := ft.Feature{Name: "CookieF", Value: "plain"}
+	star := ft.Feature{Name: "ShapeF", Value: "star"}
+
+	lfs := cookieJarsFeatures()
+	dup := make([]ft.ClassFeatures, len(lfs))
+	for i, lf := range lfs {
+		fs := append(append([]ft.Feature{}, lf.Features...), lf.Features...)
+		dup[i] = ft.ClassFeatures{Class: lf.Class, Features: fs}
+	}
+	nb := bayes.New()
+	nb.Train(lfs)
+	nbDup := bayes.New()
+	nbDup.Train(dup)
+	assert.Equal(nb.Inspect(), nbDup.Inspect())
+	assert.Equal(30, nbDup.Inspect().FeatureCases["CookieF"]["plain"]["Jar1"])
+	assertSameOdds(t, nb, nbDup, lfs)
+
+	once, err := nb.PosteriorOdds([]ft.Feature{plain, star})
+	assert.Nil(err)
+	twice, err := nb.PosteriorOdds([]ft.Feature{plain, star, plain, star})
+	assert.Nil(err)
+	assert.Equal(once, twice)
+	assertOddsAddUp(t, twice)
+}
+
+// TestPriorOddsSeparate checks that prior odds do not share a map with
+// likelihoods, so a feature named like them does not overwrite them.
+func TestPriorOddsSeparate(t *testing.T) {
+	assert := assert.New(t)
+	fake := ft.Feature{Name: "priorOdds", Value: "true"}
+	lfs := cookieJarsFeatures()
+	for i := range lfs {
+		if lfs[i].Class == "Jar1" && i%2 == 0 {
+			lfs[i].Features = append(lfs[i].Features, fake)
+		}
+	}
+	nb := bayes.New()
+	nb.Train(lfs)
+	plain := ft.Feature{Name: "CookieF", Value: "plain"}
+
+	p, err := nb.PosteriorOdds([]ft.Feature{plain, fake})
+	assert.Nil(err)
+	prior, err := nb.PriorOdds("Jar1")
+	assert.Nil(err)
+	lh, err := nb.Likelihood(fake, "Jar1")
+	assert.Nil(err)
+	assert.Equal(prior, p.PriorOdds["Jar1"])
+	assert.Equal(lh, p.Likelihoods["Jar1"][fake])
+	assert.NotEqual(prior, lh)
+	assertOddsAddUp(t, p)
+
+	p, err = nb.PosteriorOdds(
+		[]ft.Feature{plain},
+		bayes.OptIgnorePriorOdds(true),
+	)
+	assert.Nil(err)
+	assert.Nil(p.PriorOdds)
+	assert.Len(p.Likelihoods["Jar1"], 1)
+	assertOddsAddUp(t, p)
+}
+
+// TestMaxClassTies checks that a tie always goes to the first class in
+// alphabetical order, and that MaxClass is set even if all odds are zero.
+func TestMaxClassTies(t *testing.T) {
+	assert := assert.New(t)
+	f := ft.Feature{Name: "color", Value: "red"}
+	var lfs []ft.ClassFeatures
+	for _, c := range []ft.Class{"D", "B", "A", "C", "E"} {
+		for range 3 {
+			lfs = append(lfs, ft.ClassFeatures{
+				Class:    c,
+				Features: []ft.Feature{f},
+			})
+		}
+	}
+
+	for range 20 {
+		nb := bayes.New()
+		nb.Train(lfs)
+		assert.Equal([]string{"A", "B", "C", "D", "E"}, nb.Inspect().Classes)
+		p, err := nb.PosteriorOdds([]ft.Feature{f})
+		assert.Nil(err)
+		assert.Equal(ft.Class("A"), p.MaxClass)
+
+		// classes in a dump are sorted on Load as well.
+		nb2 := bayes.New()
+		assert.Nil(nb2.Load([]byte(`{"classes":["E","C","A","D","B"],
+			"casesTotal":15,
+			"classCases":{"A":3,"B":3,"C":3,"D":3,"E":3},
+			"featureCases":{"color":{"red":{"A":3,"B":3,"C":3,"D":3,"E":3}}}}`)))
+		p2, err := nb2.PosteriorOdds([]ft.Feature{f})
+		assert.Nil(err)
+		assert.Equal(p, p2)
+	}
+
+	nb := bayes.New()
+	nb.Train(cookieJarsFeatures())
+	lc := map[ft.Class]int{"Jar1": 0, "Jar2": 0, "Other": 10}
+	p, err := nb.PosteriorOdds(
+		[]ft.Feature{{Name: "CookieF", Value: "plain"}},
+		bayes.OptPriorOdds(lc),
+	)
+	assert.Nil(err)
+	assert.Equal(ft.Class("Jar1"), p.MaxClass)
+	assert.Equal(0.0, p.MaxOdds)
+}
+
+// assertOddsAddUp checks that the odds of every class are the product of
+// its prior odds and its likelihoods.
+func assertOddsAddUp(t *testing.T, p pst.Odds) {
+	t.Helper()
+	for class, odds := range p.ClassOdds {
+		exp := 1.0
+		if p.PriorOdds != nil {
+			exp = p.PriorOdds[class]
+		}
+		for _, lh := range p.Likelihoods[class] {
+			exp *= lh
+		}
+		assert.InDelta(t, exp, odds, 1e-9, "class %s", class)
+	}
 }
 
 // assertSameOdds checks that two classifiers give the same prior odds,
@@ -280,7 +408,7 @@ func TestPredict2Classes(t *testing.T) {
 		assert.Equal(t, ft.Class("Jar1"), p.MaxClass)
 	})
 
-	t.Run("calculates multiple posterior Probabilities", func(t *testing.T) {
+	t.Run("uses a repeated feature once", func(t *testing.T) {
 		p, err := nb.PosteriorOdds(
 			[]ft.Feature{
 				{
@@ -294,7 +422,7 @@ func TestPredict2Classes(t *testing.T) {
 			},
 		)
 		assert.Nil(t, err)
-		assert.Equal(t, 3.0, p.MaxOdds)
+		assert.Equal(t, 2.0, p.MaxOdds)
 		assert.Equal(t, ft.Class("Jar1"), p.MaxClass)
 	})
 
@@ -366,7 +494,7 @@ func TestPredict3Classes(t *testing.T) {
 	nb := bayes.New()
 	nb.Train(lfs)
 
-	t.Run("calculcates with 3 classes", func(t *testing.T) {
+	t.Run("calculates with 3 classes, repeated feature used once", func(t *testing.T) {
 		p, err := nb.PosteriorOdds(
 			[]ft.Feature{
 				{
@@ -383,7 +511,7 @@ func TestPredict3Classes(t *testing.T) {
 			panic(err)
 		}
 		assert.Equal(t, ft.Class("Jar3"), p.MaxClass)
-		assert.InDelta(t, 4.479, p.MaxOdds, 0.001)
+		assert.InDelta(t, 1.6, p.MaxOdds, 0.001)
 	})
 
 	t.Run("can calculate for 0 frequency", func(t *testing.T) {

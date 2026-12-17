@@ -7,25 +7,31 @@ import (
 	"fmt"
 	"sort"
 
+	ft "github.com/gnames/bayes/ent/feature"
 	"github.com/gnames/bayes/ent/posterior"
 )
 
+// PriorOddsKey is the key of the prior odds in OddsDetails. Keys of
+// features always contain ': ', so they never clash with it.
+const PriorOddsKey = "priorOdds"
+
 // OddsDetails maps a feature description ('name: value') to its likelihood
-// for a particular class.
+// for a particular class. If prior odds were used, they are kept under
+// PriorOddsKey. The product of all values is the posterior odds of the
+// class.
 type OddsDetails map[string]float64
 
-// New creates OddsDetails for the class cl from the likelihoods of the
-// given posterior odds.
+// New creates OddsDetails for the class cl from the prior odds and the
+// likelihoods of the given posterior odds.
 func New(odds posterior.Odds, cl string) OddsDetails {
-	res := make(OddsDetails)
-	for class, fval := range odds.Likelihoods {
-		if string(class) != cl {
-			continue
-		}
-		for k, v := range fval {
-			str := fmt.Sprintf("%s: %s", k.Name, k.Value)
-			res[str] = v
-		}
+	class := ft.Class(cl)
+	res := make(OddsDetails, len(odds.Likelihoods[class])+1)
+	if po, ok := odds.PriorOdds[class]; ok {
+		res[PriorOddsKey] = po
+	}
+	for k, v := range odds.Likelihoods[class] {
+		str := fmt.Sprintf("%s: %s", k.Name, k.Value)
+		res[str] = v
 	}
 	return res
 }

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Breaking: prior odds are no longer kept in `posterior.Odds.Likelihoods`
+  as a `priorOdds: true` feature, where a real feature with that name and
+  value would overwrite them. They are in the new `posterior.Odds.PriorOdds`
+  field. `output.New` keeps them under the key `priorOdds`
+  (`output.PriorOddsKey`) instead of `priorOdds: true`.
+- Fix: a feature repeated in a training case or in `PosteriorOdds` input is
+  used once. Before, its likelihood was multiplied in for every copy.
+- Fix: `MaxClass` is deterministic. Classes are sorted, a tie goes to the
+  first class in alphabetical order, and `MaxClass` is set even if all odds
+  are zero.
+- Breaking: `Load` replaces the data of the classifier instead of merging
+  with it.
+- Fix: training more than once or loading into a classifier that already
+  had data counted cases twice.
+- Fix: `posterior.Odds.ClassCases` is a copy, changing it does not change
+  the classifier.
+- Fix: `OddsDetails.UnmarshalJSON` lost the decoded data.
 - Fix: `PosteriorOdds` is safe for concurrent use. Options of a call were
   kept in the classifier, so parallel calls with different prior odds got
   each other's odds.
