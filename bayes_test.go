@@ -10,6 +10,7 @@ import (
 	ft "github.com/gnames/bayes/ent/feature"
 	pst "github.com/gnames/bayes/ent/posterior"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNew(t *testing.T) {
@@ -25,7 +26,7 @@ func TestNew(t *testing.T) {
 func TestTrain(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 	o := nb.Inspect()
 	assert.Equal(t, 2, len(o.Classes))
 
@@ -41,7 +42,7 @@ func TestTrain(t *testing.T) {
 func TestDumpLoad(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 	json, err := nb.Dump()
 	assert.Nil(t, err)
 	assert.Equal(t, "{\n  \"classes\": ", string(json)[0:15])
@@ -64,10 +65,10 @@ func TestTrainTwice(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	all := append(cookieJarsFeatures(), lfs...)
 	once := bayes.New()
-	once.Train(all)
+	train(t, once, all)
 	twice := bayes.New()
-	twice.Train(lfs)
-	twice.Train(lfs)
+	train(t, twice, lfs)
+	train(t, twice, lfs)
 
 	o := twice.Inspect()
 	assert.Equal(140, o.CasesTotal)
@@ -77,7 +78,7 @@ func TestTrainTwice(t *testing.T) {
 	assertSameOdds(t, once, twice, lfs)
 
 	// training with nothing changes nothing.
-	twice.Train(nil)
+	train(t, twice, nil)
 	assert.Equal(140, twice.Inspect().CasesTotal)
 	assertSameOdds(t, once, twice, lfs)
 }
@@ -88,12 +89,12 @@ func TestLoadReplaces(t *testing.T) {
 	assert := assert.New(t)
 	lfs3 := threeCookieJarsFeatures()
 	src := bayes.New()
-	src.Train(lfs3)
+	train(t, src, lfs3)
 	dump, err := src.Dump()
 	assert.Nil(err)
 
 	trained := bayes.New()
-	trained.Train(cookieJarsFeatures())
+	train(t, trained, cookieJarsFeatures())
 	assert.Nil(trained.Load(dump))
 	assert.Equal(src.Inspect(), trained.Inspect())
 	assertSameOdds(t, src, trained, lfs3)
@@ -146,7 +147,7 @@ func TestLoadInvalid(t *testing.T) {
 	for _, v := range tests {
 		t.Run(v.msg, func(t *testing.T) {
 			nb := bayes.New()
-			nb.Train(cookieJarsFeatures())
+			train(t, nb, cookieJarsFeatures())
 			before := nb.Inspect()
 			err := nb.Load([]byte(v.dump))
 			assert.EqualError(t, err, "invalid bayes dump: "+v.err)
@@ -248,7 +249,7 @@ func TestEmptyClass(t *testing.T) {
 // of prior odds.
 func TestNegativePriorOdds(t *testing.T) {
 	nb := bayes.New()
-	nb.Train(cookieJarsFeatures())
+	train(t, nb, cookieJarsFeatures())
 	lc := map[ft.Class]int{"Jar1": -5, "Jar2": 10}
 	p, err := nb.PosteriorOdds(
 		[]ft.Feature{{Name: "CookieF", Value: "plain"}},
@@ -263,7 +264,7 @@ func TestNegativePriorOdds(t *testing.T) {
 func TestLikelihoodSingleClass(t *testing.T) {
 	f := ft.Feature{Name: "CookieF", Value: "plain"}
 	nb := bayes.New()
-	nb.Train([]ft.ClassFeatures{
+	train(t, nb, []ft.ClassFeatures{
 		{Class: "A", Features: []ft.Feature{f}},
 		{Class: "A", Features: []ft.Feature{f}},
 	})
@@ -279,7 +280,7 @@ func TestLikelihoodSingleClass(t *testing.T) {
 func TestResultClassCasesCopy(t *testing.T) {
 	assert := assert.New(t)
 	nb := bayes.New()
-	nb.Train(cookieJarsFeatures())
+	train(t, nb, cookieJarsFeatures())
 	fs := []ft.Feature{{Name: "CookieF", Value: "plain"}}
 
 	p, err := nb.PosteriorOdds(fs)
@@ -313,9 +314,9 @@ func TestRepeatedFeatures(t *testing.T) {
 		dup[i] = ft.ClassFeatures{Class: lf.Class, Features: fs}
 	}
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 	nbDup := bayes.New()
-	nbDup.Train(dup)
+	train(t, nbDup, dup)
 	assert.Equal(nb.Inspect(), nbDup.Inspect())
 	assert.Equal(30, nbDup.Inspect().FeatureCases["CookieF"]["plain"]["Jar1"])
 	assertSameOdds(t, nb, nbDup, lfs)
@@ -340,7 +341,7 @@ func TestPriorOddsSeparate(t *testing.T) {
 		}
 	}
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 	plain := ft.Feature{Name: "CookieF", Value: "plain"}
 
 	p, err := nb.PosteriorOdds([]ft.Feature{plain, fake})
@@ -381,7 +382,7 @@ func TestMaxClassTies(t *testing.T) {
 
 	for range 20 {
 		nb := bayes.New()
-		nb.Train(lfs)
+		train(t, nb, lfs)
 		assert.Equal([]string{"A", "B", "C", "D", "E"}, nb.Inspect().Classes)
 		p, err := nb.PosteriorOdds([]ft.Feature{f})
 		assert.Nil(err)
@@ -399,7 +400,7 @@ func TestMaxClassTies(t *testing.T) {
 	}
 
 	nb := bayes.New()
-	nb.Train(cookieJarsFeatures())
+	train(t, nb, cookieJarsFeatures())
 	lc := map[ft.Class]int{"Jar1": 0, "Jar2": 0, "Other": 10}
 	p, err := nb.PosteriorOdds(
 		[]ft.Feature{{Name: "CookieF", Value: "plain"}},
@@ -454,7 +455,7 @@ func assertSameOdds(t *testing.T, a, b bayes.Bayes, lfs []ft.ClassFeatures) {
 func TestPriorOdds(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 
 	t.Run("return prior odds", func(t *testing.T) {
 		odds, err := nb.PriorOdds(ft.Class("Jar1"))
@@ -476,7 +477,7 @@ func TestPriorOdds(t *testing.T) {
 				{Name: ft.Name("question"), Value: ft.Value("yes")},
 			},
 		}
-		nb.Train([]ft.ClassFeatures{lf})
+		train(t, nb, []ft.ClassFeatures{lf})
 		o := nb.Inspect()
 		assert.Equal(t, 1, o.CasesTotal)
 		_, err := nb.PriorOdds(l)
@@ -488,7 +489,7 @@ func TestPriorOdds(t *testing.T) {
 func TestLikelihood(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 
 	t.Run("calculates likelihood of one feature", func(t *testing.T) {
 		f := ft.Feature{Name: "CookieF", Value: "plain"}
@@ -523,7 +524,7 @@ func TestLikelihood(t *testing.T) {
 func TestPredict2Classes(t *testing.T) {
 	lfs := cookieJarsFeatures()
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 
 	t.Run("calculates posterior Probabilities", func(t *testing.T) {
 		p, err := nb.PosteriorOdds([]ft.Feature{
@@ -663,7 +664,7 @@ func TestPredict2Classes(t *testing.T) {
 func TestPredict3Classes(t *testing.T) {
 	lfs := threeCookieJarsFeatures()
 	nb := bayes.New()
-	nb.Train(lfs)
+	train(t, nb, lfs)
 
 	t.Run("calculates with 3 classes, repeated feature used once", func(t *testing.T) {
 		p, err := nb.PosteriorOdds(
@@ -711,7 +712,7 @@ func TestPredict3Classes(t *testing.T) {
 // parallel do not change each other's results.
 func TestConcurrentPosteriorOdds(t *testing.T) {
 	nb := bayes.New()
-	nb.Train(cookieJarsFeatures())
+	train(t, nb, cookieJarsFeatures())
 	fs := []ft.Feature{{Name: ft.Name("CookieF"), Value: ft.Value("plain")}}
 	opts := [][]bayes.Option{
 		nil,
@@ -748,6 +749,12 @@ func TestConcurrentPosteriorOdds(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
+}
+
+// train trains nb on lfs and stops the test if training fails.
+func train(t *testing.T, nb bayes.Trainer, lfs []ft.ClassFeatures) {
+	t.Helper()
+	require.NoError(t, nb.Train(lfs))
 }
 
 func cookieJarsFeatures() []ft.ClassFeatures {
